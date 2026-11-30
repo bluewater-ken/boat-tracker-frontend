@@ -19,6 +19,9 @@ const parseD = (s) => new Date(String(s).slice(0, 10) + 'T00:00:00');
 const hasDates = (seg) => !!(seg && seg.start != null && seg.end != null);
 const fmtShort = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const daysBetween = (a, b) => Math.round((b - a) / DAY) + 1;
+// Step by calendar days, not by 24 hours. Adding milliseconds lands at 11pm the night before once
+// the clocks go back, and every date read off it after that is a day early.
+const addDays = (d, n) => { const r = new Date(d); r.setDate(r.getDate() + n); return r; };
 
 const STAGE_COLOR = (name) => {
   const n = (name || '').toLowerCase();
@@ -310,9 +313,9 @@ function GanttChart({ onManageBoats }) {
   }
   for (const g of groups) if (g.target_date) { const t = parseD(g.target_date); if (t > max) max = t; }
   for (const d of [nd.dates?.small, nd.dates?.['36']]) if (d) { const t = parseD(d); if (t > max) max = t; } // keep the Next slot line on the chart
-  min = new Date(min.getTime() - 7 * DAY);
-  max = new Date(max.getTime() + 14 * DAY);
-  min = new Date(min.getTime() - ((min.getDay() + 6) % 7) * DAY); // snap to Monday
+  min = addDays(min, -7);
+  max = addDays(max, 14);
+  min = addDays(min, -((min.getDay() + 6) % 7)); // snap to Monday
 
   const px = zoom === 'weeks' ? 11 : 3.2;
   const width = (Math.round((max - min) / DAY) + 1) * px;
@@ -415,7 +418,7 @@ function GanttChart({ onManageBoats }) {
     } }
   // Week row (weeks zoom): labelled by each week's END date (Sunday).
   const weeks = [];
-  if (zoom === 'weeks') { let d = new Date(min); while (d <= max) { weeks.push(fmtShort(new Date(d.getTime() + 6 * DAY))); d = new Date(d.getTime() + 7 * DAY); } }
+  if (zoom === 'weeks') { const n = Math.floor(Math.round((max - min) / DAY) / 7) + 1; for (let i = 0; i < n; i++) weeks.push(fmtShort(addDays(min, i * 7 + 6))); }
 
   // Vertical gridlines: faint daily + light weekly (weeks zoom), medium at month
   // starts, heavy at quarters.
@@ -427,7 +430,7 @@ function GanttChart({ onManageBoats }) {
   { let cum = 0;
     months.forEach((m, i) => {
       if (i > 0) {
-        const d = new Date(min.getTime() + cum * DAY);
+        const d = addDays(min, cum);
         gridLines.push({ left: Math.round(cum * px), cls: d.getMonth() % 3 === 0 ? 'q' : 'm' });
       }
       cum += m.days;

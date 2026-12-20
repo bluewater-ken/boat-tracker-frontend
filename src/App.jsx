@@ -5,7 +5,7 @@ import Logo from './Logo';
 import { useAuth } from './AuthContext';
 import { isDemoUser } from './api';
 import { canView, PERM_KEYS } from './permissions';
-import { canSeeMoldPlanner } from './access';
+import { canSeeDashboard, canSeeMoldPlanner } from './access';
 import './App.css';
 
 // Other tabs load only when opened — keeps the initial download small.
@@ -105,6 +105,7 @@ function App() {
             </span>
           </div>
           <div className="app-header-user">
+            {canSeeDashboard(user) && <a className="btn-ask" href="/dashboard/" style={{ textDecoration: 'none' }}>📊 Dashboard</a>}
             <button className="btn-ask" onClick={() => setAskOpen(true)}>💬 Ask the B.O.S.S</button>
             <button className="btn-report" onClick={() => { setActiveTab('feed'); setReportIssueOpen(true); }}>📋 Report Issue</button>
             <span className="app-header-name">{user?.display_name || user?.username}{roleLabel ? ` · ${roleLabel}` : ''}</span>

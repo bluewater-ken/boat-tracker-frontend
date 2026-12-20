@@ -13,5 +13,11 @@ export const hasFullAccess = (user) =>
 // exactly as they were.
 export const MOLD_PLANNER_USERS = [...FULL_ACCESS_USERS, 'ryan', 'jacob'];
 
+// Office dashboard (/dashboard/). Ken only for now; add the office screen's own account here.
+export const DASHBOARD_USERS = ['ken'];
+
+export const canSeeDashboard = (user) =>
+  DASHBOARD_USERS.includes((user?.username || '').toLowerCase());
+
 export const canSeeMoldPlanner = (user) =>
   MOLD_PLANNER_USERS.includes((user?.username || '').toLowerCase());

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { noDollars } from './dollars.ts';
-import { buildBoats, buildFeed, buildThroughput, columnOf, keyParts } from './shop.ts';
+import { buildBoats, buildFeed, buildThroughput, columnOf, keyParts, mergeFeed, unseen } from './shop.ts';
 import { buyer, hull } from './types.ts';
 
 // BRD acceptance: 25 messages with amounts written different ways show none of them.
@@ -126,4 +126,13 @@ test('checklist headings stay out of the feed, and a name after the hull number 
   assert.equal(hull('25T054 - Moriches'), '25T054');
   assert.equal(buyer({ id: '25T054 - Moriches', customer: 'AC' }), 'Moriches · AC');
   assert.equal(buyer({ id: '25T055', customer: 'Zabrowski' }), 'Zabrowski');
+});
+
+test('the minute check adds new feed lines on top, once, and marks only what came after the last look', () => {
+  const f = (id: string, at: string) => ({ id, dept: 'Assembly' as const, boat: '25T055', text: id, at, photos: false });
+  const old = [f('b', '2026-12-20T10:00:00Z'), f('a', '2026-12-20T09:00:00Z')];
+  const merged = mergeFeed([f('c', '2026-12-20T11:00:00Z'), f('b', '2026-12-20T10:00:00Z')], old);
+  assert.deepEqual(merged.map((x) => x.id), ['c', 'b', 'a']);
+  assert.deepEqual(unseen(merged, '2026-12-20T10:00:00Z').map((x) => x.id), ['c']);
+  assert.deepEqual(unseen(merged, null), []);
 });

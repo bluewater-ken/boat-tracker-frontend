@@ -166,3 +166,13 @@ export function buildThroughput(counts: RawDay[], events: RawEvent[], assembly: 
   const oldest = events.reduce<string | null>((m, e) => (!m || e.created_at < m ? e.created_at : m), null);
   return { days, hasQc: counts.some((c) => 'qc' in c), jobs, jobsFrom: oldest ? addDays(oldest.slice(0, 10), 1) : null };
 }
+
+/** Newest first, no repeats: the minute's check added on top of the last full read. */
+export function mergeFeed(newer: FeedItem[], older: FeedItem[]): FeedItem[] {
+  const seen = new Set<string>(), out: FeedItem[] = [];
+  for (const f of [...newer, ...older]) if (!seen.has(f.id)) { seen.add(f.id); out.push(f); }
+  return out.sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/** Items that came in after the newest one already looked at. */
+export const unseen = (items: FeedItem[], seenAt: string | null) => (seenAt ? items.filter((f) => f.at > seenAt) : []);

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BoatPage, DayJobs, FeedPage, LeadsPage, PeoplePage, PersonPage, PhotoBox } from './Pages';
 import { Activity, BoatTable, CompareTiles, DeptChips, FeedRows, Laminating, MarketingBody, Panel, Ranges, ThroughputChart, WaitingCount } from './parts';
-import { getShop } from './live.ts';
+import { getCustomers, getHistory, getNewFeed, getShop } from './live.ts';
+import { mergeFeed, unseen } from './shop.ts';
+import { chime, chimeOn, setChimeOn, wakeSound } from './chime.ts';
 import logo from './logo.png';
 import { clock, shortDay, timeOnly } from './dates.ts';
 import type { Boats, Customers, Dept, FeedItem, Marketing, Section, Throughput } from './types.ts';
@@ -9,6 +11,9 @@ import type { Boats, Customers, Dept, FeedItem, Marketing, Section, Throughput }
 // Starting points from the BRD, to adjust once it is running (S2, S3).
 const REFRESH = 5 * 60_000;
 const IDLE = 2 * 60_000;
+// Ken: "how delayed is it?" The feed alone is checked every minute.
+const FEED_REFRESH = 60_000;
+const SEEN_KEY = 'dash_feed_seen';
 
 /** The last good answer is kept on screen while a section is failing (S4). */
 export interface Live<T> { data: T | null; at: string | null; off: boolean; fails: number }
@@ -29,8 +34,13 @@ export default function Dashboard() {
   const [boats, setBoats] = useState<Live<Boats>>(EMPTY);
   const [feed, setFeed] = useState<Live<FeedItem[]>>(EMPTY);
   const [through, setThrough] = useState<Live<Throughput>>(EMPTY);
-  // Compass and the marketing accounts are not connected yet, and say so on screen.
-  const [cust] = useState<Live<Customers>>({ ...EMPTY, off: true });
+  const [cust, setCust] = useState<Live<Customers>>(EMPTY);
+  // The marketing accounts are not connected yet, and say so on screen.
+  // Feed items newer than this are marked New until the screen is touched.
+  const [seenAt, setSeenAt] = useState<string | null>(() => localStorage.getItem(SEEN_KEY));
+  const [sound, setSound] = useState(chimeOn);
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
   const [mkt] = useState<Live<Marketing>>({ ...EMPTY, off: true });
   const [view, setView] = useState<View>(MAIN);
   const [dept, setDept] = useState<Dept | 'All'>('All');
@@ -44,15 +54,51 @@ export default function Dashboard() {
 
   useEffect(() => {
     let on = true;
+    // A new item chimes once, whichever read brings it in.
+    let newest: string | null = null;
+    const arrived = (items: FeedItem[]) => {
+      const top = items[0]?.at ?? null;
+      if (newest && top && top > newest && soundRef.current) chime();
+      if (top && (!newest || top > newest)) newest = top;
+      // First time on this screen: what is already there counts as seen.
+      if (top && !localStorage.getItem(SEEN_KEY)) { localStorage.setItem(SEEN_KEY, top); setSeenAt(top); }
+    };
     const shop = async () => {
-      const r = await getShop();
+      const [r, c] = await Promise.all([getShop(), getCustomers()]);
       if (!on) return;
-      setBoats((s) => next(s, r.boats)); setFeed((s) => next(s, r.feed)); setThrough((s) => next(s, r.throughput));
+      setBoats((s) => next(s, r.boats)); setThrough((s) => next(s, r.throughput)); setCust((s) => next(s, c));
+      if (r.feed.state === 'ok') arrived(r.feed.data);
+      const full = r.feed;
+      // Keep anything the minute's check found after this read was taken.
+      setFeed((s) => next(s, full.state === 'ok' && s.data ? { ...full, data: mergeFeed(full.data, s.data.filter((f) => f.at > (full.data[0]?.at ?? ''))) } : full));
+    };
+    const quick = async () => {
+      try {
+        const items = await getNewFeed();
+        if (!on) return;
+        arrived(items);
+        setFeed((s) => (s.data ? { ...s, data: mergeFeed(items, s.data), at: new Date().toISOString(), fails: 0 } : s));
+      } catch { /* the five-minute read reports failures */ }
     };
     void shop();
     const a = setInterval(() => void shop(), REFRESH);
-    return () => { on = false; clearInterval(a); };
+    const b = setInterval(() => void quick(), FEED_REFRESH);
+    return () => { on = false; clearInterval(a); clearInterval(b); };
   }, []);
+
+  // Touching the screen means it has been seen, and lets the chime play.
+  const topAt = useRef<string | null>(null);
+  topAt.current = feed.data?.[0]?.at ?? null;
+  const look = useCallback(() => {
+    wakeSound();
+    const top = topAt.current;
+    if (top) { localStorage.setItem(SEEN_KEY, top); setSeenAt(top); }
+  }, []);
+  useEffect(() => {
+    window.addEventListener('pointerdown', look);
+    return () => window.removeEventListener('pointerdown', look);
+  }, [look]);
+  const fresh = new Set(unseen(feed.data ?? [], seenAt).map((f) => f.id));
 
   useEffect(() => {
     const tick = () => setNow(new Date());
@@ -107,10 +153,10 @@ export default function Dashboard() {
 
   let body;
   if (view.at === 'boat' && boat) body = <BoatPage boat={boat} feed={feed} now={at} back={home} onPhoto={setPhoto} />;
-  else if (view.at === 'person' && person) body = <PersonPage key={person.id} person={person} now={at} back={home} />;
+  else if (view.at === 'person' && person) body = <PersonPage key={person.id} person={person} now={at} back={home} load={getHistory} />;
   else if (view.at === 'people' && cust.data) body = <PeoplePage data={cust.data} now={at} startWaiting={view.waiting} back={home} open={openPerson} />;
   else if (view.at === 'leads' && cust.data) body = <LeadsPage data={cust.data} back={home} />;
-  else if (view.at === 'feed' && feed.data) body = <FeedPage feed={feed.data} now={at} dept={dept} setDept={setDept} back={home} onPhoto={setPhoto} />;
+  else if (view.at === 'feed' && feed.data) body = <FeedPage feed={feed.data} fresh={fresh} now={at} dept={dept} setDept={setDept} back={home} onPhoto={setPhoto} />;
   else body = (
     <main className="main">
       <div className="left">
@@ -118,19 +164,25 @@ export default function Dashboard() {
           {boats.data && <BoatTable boats={boats.data.boats} open={openBoat} />}
         </Panel>
         <div className="row grow">
+          <div className="stack">
+        <div className="row grow">
           <Panel title="Throughput, jobs per day" live={through} source="BOSS" className="w520">
             {through.data && <><Ranges value={range} set={setRange} hasQc={through.data.hasQc} /><ThroughputChart data={through.data} range={range} pick={setDay} /></>}
           </Panel>
           <Panel title="Laminating now" live={boats} source="BOSS" className="w370">
             {boats.data && <Laminating data={boats.data} />}
           </Panel>
-          <Panel title="Shop feed" live={feed} source="BOSS" className="grow" onTitle={() => setView({ at: 'feed' })}>
-            {feed.data && <><DeptChips value={dept} set={setDept} small /><FeedRows items={feed.data.filter((f) => dept === 'All' || f.dept === dept).slice(0, 60)} now={at} onPhoto={setPhoto} /></>}
-          </Panel>
-        </div>
+          </div>
         <Panel title="Marketing" live={{ ...mkt, off: false }} source="Marketing" className="fixed" right={<span className="sub">{mkt.data?.through ? `Data through ${shortDay(mkt.data.through)}` : ''}</span>}>
           {(mkt.data || mkt.off) && <MarketingBody data={mkt.data} />}
         </Panel>
+          </div>
+          <Panel title="Shop feed" live={feed} source="BOSS" className="grow feedpanel" onTitle={() => setView({ at: 'feed' })}
+            right={<span className="feedhead">{fresh.size > 0 && <span className="newcount">{fresh.size} new</span>}
+              <button type="button" className="bell" aria-pressed={sound} aria-label={sound ? 'Chime on' : 'Chime off'} onClick={() => { const v = !sound; setSound(v); setChimeOn(v); if (v) { wakeSound(); chime(); } }}>{sound ? 'Chime on' : 'Chime off'}</button></span>}>
+            {feed.data && <><DeptChips value={dept} set={setDept} small /><FeedRows items={feed.data.filter((f) => dept === 'All' || f.dept === dept).slice(0, 60)} now={at} onPhoto={setPhoto} fresh={fresh} /></>}
+          </Panel>
+        </div>
       </div>
       <div className="right">
         <Panel title="Waiting on us" live={cust} source="Compass" className="fixed" right={<span className="sub">Open deals, last 60 days</span>}>

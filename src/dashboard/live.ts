@@ -1,13 +1,15 @@
 // Reads BOSS for the dashboard, with the signed-in person's own access. It only reads.
-import { apiFetch } from '../api';
+import { apiFetch, getToken } from '../api';
+import { buildCustomers, buildHistory } from './customers.ts';
+import type { RawCustomers, RawHistory } from './customers.ts';
 import { easternDay } from './dates.ts';
 import { buildBoats, buildFeed, buildThroughput } from './shop.ts';
 import type { RawAssembly, RawBoat, RawDay, RawEvent, RawLam, RawPart } from './shop.ts';
-import type { Photo, Section, ShopReply } from './types.ts';
+import type { Customers, FeedItem, History, Photo, Section, ShopReply } from './types.ts';
 
 // The only addresses this screen may read. Payments are deliberately not here:
 // it is always on, in an office, with no dollars on it.
-const ALLOWED = /^\/api\/(boats|lamination|parts|parts\/standard|assembly|assembly\/feed\?limit=1000|assembly\/feed\/[\w-]+\/photos|metrics\/completions\?days=90)$/;
+const ALLOWED = /^\/api\/(boats|lamination|parts|parts\/standard|assembly|assembly\/feed\?limit=(?:1000|200)|assembly\/feed\/[\w-]+\/photos|metrics\/completions\?days=90)$/;
 
 async function read<T>(path: string): Promise<T> {
   if (!ALLOWED.test(path)) throw new Error('Not an address the dashboard may read');
@@ -39,6 +41,31 @@ export async function getShop(): Promise<ShopReply> {
   ]);
   return { boats: b, feed: f, throughput: t };
 }
+
+/** Just the newest shop events, for the once-a-minute check. */
+export async function getNewFeed(): Promise<FeedItem[]> {
+  return buildFeed(await read<RawEvent[]>('/api/assembly/feed?limit=200'));
+}
+
+// Compass, read only: its /api/dashboard route asks BOSS who this sign-in is and
+// answers only the dashboard's people. It takes money out, and so does customers.ts.
+const isLocal = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const COMPASS = (import.meta.env.VITE_COMPASS_URL as string | undefined)
+  ?? (isLocal ? 'http://localhost:3410' : 'https://bluewater-crm.vercel.app');
+
+async function compass<T>(query: string): Promise<T> {
+  const r = await fetch(`${COMPASS}/api/dashboard${query}`, {
+    headers: { Authorization: `Bearer ${getToken() ?? ''}` }, cache: 'no-store', signal: AbortSignal.timeout(30_000),
+  });
+  if (!r.ok) throw new Error(`Compass answered ${r.status}`);
+  return r.json() as Promise<T>;
+}
+
+export async function getCustomers(): Promise<Section<Customers>> {
+  try { return { state: 'ok', at: new Date().toISOString(), data: buildCustomers(await compass<RawCustomers>(''), easternDay()) }; }
+  catch (e) { console.error('Compass failed:', e); return { state: 'failed', why: 'Compass did not answer' }; }
+}
+export const getHistory = async (id: string): Promise<History> => buildHistory(await compass<RawHistory>('?person=' + encodeURIComponent(id)));
 
 interface RawPhoto { thumb_url?: string; web_url?: string; full_url?: string; captured_at?: string | null; creator_name?: string | null }
 export async function getPhotos(eventId: string): Promise<Photo[]> {

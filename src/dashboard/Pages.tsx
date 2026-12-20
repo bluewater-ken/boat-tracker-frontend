@@ -5,7 +5,7 @@ import { getPhotos } from './live.ts';
 import { Activity, BadgeTag, CompareTiles, DeptChips, FeedRows, Late, Panel, Progress, SERIES } from './parts';
 import { shortDay, weekday, when } from './dates.ts';
 import { buyer, COLUMNS, hull } from './types.ts';
-import type { Boat, Customers, Dept, FeedItem, KeyPart, LamPart, Person, Photo, Throughput } from './types.ts';
+import type { Boat, Customers, Dept, FeedItem, History, KeyPart, LamPart, Person, Photo, Throughput } from './types.ts';
 
 function Top({ back, children }: { back: () => void; children: ReactNode }) {
   return <div className="top"><button type="button" className="back" onClick={back}><svg width="12" height="18" viewBox="0 0 12 18" aria-hidden="true"><path d="M10 2 2 9l8 7" fill="none" stroke="currentColor" strokeWidth="2.4" /></svg>Back</button>{children}</div>;
@@ -68,12 +68,22 @@ function PartsTable({ parts }: { parts: KeyPart[] }) {
   );
 }
 
-// Compass has to provide a person's history (BRD C5). Until then this shows the last entry.
-export function PersonPage({ person, now, back }: { person: Person; now: Date; back: () => void }) {
+// A person's whole history from Compass (BRD C5), newest first, money taken out.
+export function PersonPage({ person, now, back, load }: { person: Person; now: Date; back: () => void; load: (id: string) => Promise<History> }) {
+  const [got, setGot] = useState<History | 'failed' | null>(null);
+  useEffect(() => {
+    let on = true;
+    load(person.id).then((h) => { if (on) setGot(h); }, () => { if (on) setGot('failed'); });
+    return () => { on = false; };
+  }, [person.id, load]);
   return (
     <main className="page">
       <Top back={back}><span className="title name">{person.name}</span><span className="who2"><b>{person.model}</b></span><BadgeTag badge={person.badge} /></Top>
-      <Panel title="History" className="grow"><div className="scroll history"><div><span className="sub">{when(person.at, now)}</span><p>{person.text}</p></div></div></Panel>
+      <Panel title="History" className="grow" right={<span className="sub">Newest first</span>}>
+        {got === null ? <p className="quiet">Loading</p> : got === 'failed' ? <p className="quiet">Compass did not answer. Go back and try again.</p> : (
+          <div className="scroll history">{got.items.map((h, i) => <div key={i} className={h.theirs ? 'theirs' : ''}><span className="sub">{when(h.at, now)}</span><p>{h.text}</p></div>)}</div>
+        )}
+      </Panel>
     </main>
   );
 }
@@ -107,11 +117,11 @@ export function LeadsPage({ data, back }: { data: Customers; back: () => void })
   );
 }
 
-export function FeedPage({ feed, now, dept, setDept, back, onPhoto }: { feed: FeedItem[]; now: Date; dept: Dept | 'All'; setDept: (d: Dept | 'All') => void; back: () => void; onPhoto: (f: FeedItem) => void }) {
+export function FeedPage({ feed, fresh, now, dept, setDept, back, onPhoto }: { feed: FeedItem[]; fresh: Set<string>; now: Date; dept: Dept | 'All'; setDept: (d: Dept | 'All') => void; back: () => void; onPhoto: (f: FeedItem) => void }) {
   return (
     <main className="page big">
       <Top back={back}><span className="title">Shop feed</span><DeptChips value={dept} set={setDept} /></Top>
-      <Panel title={dept === 'All' ? 'All departments' : dept} className="grow" right={<span className="sub">Tap a line with a camera for its photos</span>}><FeedRows items={feed.filter((f) => dept === 'All' || f.dept === dept).slice(0, 300)} now={now} onPhoto={onPhoto} /></Panel>
+      <Panel title={dept === 'All' ? 'All departments' : dept} className="grow" right={<span className="sub">Tap a line with a camera for its photos</span>}><FeedRows items={feed.filter((f) => dept === 'All' || f.dept === dept).slice(0, 300)} now={now} onPhoto={onPhoto} fresh={fresh} /></Panel>
     </main>
   );
 }

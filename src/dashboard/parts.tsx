@@ -82,12 +82,14 @@ export function Laminating({ data }: { data: Boats }) {
 export function DeptChips({ value, set, small }: { value: Dept | 'All'; set: (d: Dept | 'All') => void; small?: boolean }) {
   return <div className={small ? 'chips small' : 'chips'}>{(['All', ...DEPTS] as const).map((d) => <button type="button" key={d} aria-pressed={value === d} onClick={() => set(d)}>{d}</button>)}</div>;
 }
-export function FeedRows({ items, now, onPhoto, hideBoat }: { items: FeedItem[]; now: Date; onPhoto: (f: FeedItem) => void; hideBoat?: boolean }) {
+export function FeedRows({ items, now, onPhoto, hideBoat, fresh }: { items: FeedItem[]; now: Date; onPhoto: (f: FeedItem) => void; hideBoat?: boolean; fresh?: Set<string> }) {
   if (!items.length) return <p className="quiet">No recent activity</p>;
   return (
     <div className="scroll feed">{items.map((f) => {
-      const inside = <>{!hideBoat && <b>{hull(f.boat)}</b>}<span className="what">{f.text}</span>{f.photos && <Camera />}<span className="sub">{when(f.at, now)}</span></>;
-      return f.photos ? <button type="button" key={f.id} onClick={() => onPhoto(f)} aria-label={`Photos: ${hull(f.boat)} ${f.text}`}>{inside}</button> : <div key={f.id}>{inside}</div>;
+      const isNew = !!fresh?.has(f.id);
+      const inside = <>{!hideBoat && <b>{hull(f.boat)}</b>}<span className="what">{f.text}</span>{isNew && <span className="newtag">New</span>}{f.photos && <Camera />}<span className="sub">{when(f.at, now)}</span></>;
+      const cls = isNew ? 'fresh' : undefined;
+      return f.photos ? <button type="button" key={f.id} className={cls} onClick={() => onPhoto(f)} aria-label={`Photos: ${hull(f.boat)} ${f.text}`}>{inside}</button> : <div key={f.id} className={cls}>{inside}</div>;
     })}</div>
   );
 }

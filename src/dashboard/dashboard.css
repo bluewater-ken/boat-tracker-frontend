@@ -122,7 +122,7 @@ i.glass { background: var(--glass); } i.assembly { background: var(--assembly); 
 .login form { gap: 10px; } .login button { margin-top: 8px; } .login a { color: var(--accent); }
 
 /* Shop feed: Ken wants it more prominent. Full height beside the charts, bigger lines. */
-.stack { display: flex; flex-direction: column; gap: 16px; flex: none; width: 906px; min-height: 0; }
+.stack { display: flex; flex-direction: column; gap: 16px; flex: none; width: 720px; min-height: 0; }
 .feedpanel .feed > * { min-height: 46px; font-size: 19px; }
 .feedpanel .feed b { width: 84px; } .feedpanel .feed .sub { font-size: 16px; }
 .feedhead { display: flex; align-items: center; gap: 10px; }
@@ -131,3 +131,5 @@ i.glass { background: var(--glass); } i.assembly { background: var(--assembly); 
 .bell[aria-pressed="true"] { color: inherit; }
 .feed > .fresh { background: rgba(100, 150, 255, 0.10); box-shadow: inset 4px 0 0 var(--accent); }
 .newtag { flex: none; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #0b1220; background: var(--accent); border-radius: 4px; padding: 1px 7px; }
+.stack .marketing { display: grid; grid-template-columns: repeat(3, 1fr) 1.4fr; gap: 10px; }
+.stack .marketing .tile { overflow: hidden; text-overflow: ellipsis; }

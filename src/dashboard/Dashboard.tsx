@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BoatPage, DayJobs, FeedPage, LeadsPage, PeoplePage, PersonPage, PhotoBox } from './Pages';
-import { Activity, BoatTable, CompareTiles, DeptChips, FeedRows, Laminating, MarketingBody, Panel, Ranges, ThroughputChart, WaitingCount } from './parts';
+import { Activity, BoatTable, CompareTiles, DeptChips, FeedRows, MarketingBody, Panel, Ranges, ThroughputChart, WaitingCount } from './parts';
 import { getCustomers, getHistory, getNewFeed, getShop } from './live.ts';
 import { mergeFeed, unseen } from './shop.ts';
 import { chime, chimeOn, setChimeOn, wakeSound } from './chime.ts';
@@ -166,11 +166,8 @@ export default function Dashboard() {
         <div className="row grow">
           <div className="stack">
         <div className="row grow">
-          <Panel title="Throughput, jobs per day" live={through} source="BOSS" className="w520">
+          <Panel title="Throughput, jobs per day" live={through} source="BOSS" className="grow">
             {through.data && <><Ranges value={range} set={setRange} hasQc={through.data.hasQc} /><ThroughputChart data={through.data} range={range} pick={setDay} /></>}
-          </Panel>
-          <Panel title="Laminating now" live={boats} source="BOSS" className="w370">
-            {boats.data && <Laminating data={boats.data} />}
           </Panel>
           </div>
         <Panel title="Marketing" live={{ ...mkt, off: false }} source="Marketing" className="fixed" right={<span className="sub">{mkt.data?.through ? `Data through ${shortDay(mkt.data.through)}` : ''}</span>}>
